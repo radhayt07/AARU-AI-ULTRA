@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080817">
+  <meta name="description" content="AARU AI ULTRA — personal AI assistant dashboard">
+  <title>AARU AI ULTRA</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="AARU AI ULTRA home">
+      <span class="brand-mark">∞</span><span>AARU <small>AI ULTRA</small></span>
+    </a>
+    <div class="system-status"><i></i> LOCAL DEMO</div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="nav-item active" href="#home">⌂ <span>Home</span></a>
+      <a class="nav-item" href="#camera">◉ <span>Camera</span></a>
+      <a class="nav-item" href="#memory">▤ <span>Memory</span></a>
+      <a class="nav-item" href="#modes">✧ <span>Smart Modes</span></a>
+      <a class="nav-item" href="#security">♙ <span>Security</span></a>
+      <a class="nav-item" href="#diary">▧ <span>Diary</span></a>
+    </aside>
+
+    <section class="main-column" id="home">
+      <section class="hero panel">
+        <div class="eyebrow">YOUR PERSONAL AI ASSISTANT</div>
+        <h1>Hello, Boss!</h1>
+        <p id="assistantStatus" aria-live="polite">मैं AARU हूँ। बताइए, क्या करना है?</p>
+        <div class="avatar-frame">
+          <img src="assets/aaru-avatar.png" alt="AARU AI assistant avatar">
+        </div>
+        <h2>AARU</h2>
+        <p class="muted">Your Intelligent Companion</p>
+        <div class="voice-controls">
+          <button class="btn primary" id="startVoice">Start voice</button>
+          <button class="btn danger" id="stopVoice">Stop voice</button>
+        </div>
+        <p class="small muted" id="voiceStatus">Voice is off until you start it.</p>
+      </section>
+
+      <section class="panel chat-panel">
+        <div class="section-heading"><h2>Talk with AARU</h2><span class="pill">Demo mode</span></div>
+        <div id="chatMessages" class="chat-messages" aria-live="polite">
+          <p class="message aaru-message">AARU: नमस्ते Boss! मैं तैयार हूँ।</p>
+        </div>
+        <form id="chatForm" class="chat-form">
+          <input id="messageInput" type="text" placeholder="Boss, यहाँ लिखें..." autocomplete="off" aria-label="Message">
+          <button class="btn primary" type="submit">Send</button>
+        </form>
+        <p class="small muted">यह अभी स्थानीय डेमो है; असली AI जवाब के लिए बाद में सुरक्षित AI सेवा जोड़नी होगी।</p>
+      </section>
+    </section>
+
+    <aside class="right-column">
+      <section class="panel" id="modes">
+        <div class="section-heading"><h2>Smart Modes</h2></div>
+        <div class="mode-grid">
+          <button class="mode" data-mode="Personal">👤<span>Personal</span></button>
+          <button class="mode" data-mode="Study">📚<span>Study</span></button>
+          <button class="mode" data-mode="Gaming">🎮<span>Gaming</span></button>
+          <button class="mode" data-mode="Business">💼<span>Business</span></button>
+          <button class="mode" data-mode="Developer">⌘<span>Developer</span></button>
+          <button class="mode" data-mode="Entertainment">▶<span>Entertainment</span></button>
+        </div>
+        <p class="small muted" id="modeStatus">Choose a mode to preview it.</p>
+      </section>
+
+      <section class="panel" id="camera">
+        <div class="section-heading"><h2>Camera Vision</h2><span class="pill">You control it</span></div>
+        <p class="muted small">Camera केवल तुम्हारे Start दबाने और browser permission देने पर चालू होगा।</p>
+        <video id="cameraPreview" autoplay playsinline muted></video>
+        <div class="button-row">
+          <button class="btn primary" id="startCamera" type="button">Start camera</button>
+          <button class="btn danger" id="stopCamera" type="button">Stop camera</button>
+        </div>
+        <p class="small muted" id="cameraStatus">Camera is off.</p>
+      </section>
+
+      <section class="panel" id="memory">
+        <div class="section-heading"><h2>AI Memory</h2></div>
+        <label class="small" for="memoryInput">What should AARU remember?</label>
+        <input id="memoryInput" type="text" placeholder="Write a note...">
+        <div class="button-row">
+          <button class="btn primary" id="saveMemory" type="button">Save with permission</button>
+          <button class="btn ghost" id="showMemory" type="button">View</button>
+        </div>
+        <div id="memoryList" class="small muted"></div>
+        <p class="small muted">Demo memories stay in this browser on this device only.</p>
+      </section>
+
+      <section class="panel" id="security">
+        <div class="section-heading"><h2>Security</h2></div>
+        <p class="muted small">Privacy-first demo. No face or voice identity data is collected here.</p>
+        <span class="pill">PIN / identity verification: not enabled yet</span>
+      </section>
+
+      <section class="panel" id="diary">
+        <div class="section-heading"><h2>Personal Diary</h2></div>
+        <textarea id="diaryInput" rows="3" placeholder="Write your thoughts..."></textarea>
+        <button class="btn primary" id="saveDiary" type="button">Save diary note</button>
+        <p class="small muted" id="diaryStatus"></p>
+      </section>
+    </aside>
+  </main>
+
+  <footer>AARU AI ULTRA · MADE FOR BOSS</footer>
+  <script src="script.js"></script>
+</body>
+</html>
