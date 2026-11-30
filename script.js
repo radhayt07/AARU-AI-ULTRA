@@ -264,7 +264,7 @@ if (SpeechRecognition) {
   recognition = new SpeechRecognition();
 
 recognition.lang = "en-IN";
-  recognition.continuous = false;
+  recognition.continuous = true;
   recognition.interimResults = false;
   recognition.maxAlternatives = 1;
 
