@@ -59,27 +59,45 @@ function selectVoice(language) {
 }
 
 // AARU speaks
+// AARU speaks - improved iPhone Safari support
 function speak(message) {
   if (!("speechSynthesis" in window)) {
-    setStatus(message);
+    setStatus("Speech is not supported in this browser.");
     return;
   }
 
-  window.speechSynthesis.cancel();
+  const synth = window.speechSynthesis;
 
-  const language = detectLanguage(message);
+  synth.cancel();
+
   const utterance = new SpeechSynthesisUtterance(message);
+  const language = detectLanguage(message);
 
   utterance.lang = language;
-  utterance.rate = 0.93;
-  utterance.pitch = 1.08;
+  utterance.rate = 0.9;
+  utterance.pitch = 1.05;
   utterance.volume = 1;
 
   const voice = selectVoice(language);
-  if (voice) utterance.voice = voice;
+  if (voice) {
+    utterance.voice = voice;
+  }
 
-  window.speechSynthesis.speak(utterance);
-  setStatus(message);
+  utterance.onstart = () => {
+    setStatus("AARU बोल रही है, Boss!");
+  };
+
+  utterance.onend = () => {
+    setStatus("AARU तैयार है, Boss!");
+  };
+
+  utterance.onerror = (event) => {
+    setStatus("Voice Error: " + event.error);
+  };
+
+  setTimeout(() => {
+    synth.speak(utterance);
+  }, 250);
 }
 
 // Add chat message
