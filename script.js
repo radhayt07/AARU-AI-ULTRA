@@ -6,12 +6,13 @@ const $ = (id) => document.getElementById(id);
 let cameraStream = null;
 let recognition = null;
 let availableVoices = [];
+let gotSpeechResult = false;
 
 function setStatus(message) {
   $("assistantStatus").textContent = message;
 }
 
-// Load available voices
+// Load voices
 function loadVoices() {
   if (!("speechSynthesis" in window)) return;
   availableVoices = window.speechSynthesis.getVoices();
@@ -22,41 +23,39 @@ if ("speechSynthesis" in window) {
   window.speechSynthesis.onvoiceschanged = loadVoices;
 }
 
-// Detect Hindi or English
+// Detect language
 function detectLanguage(message) {
   if (/[\u0900-\u097F]/.test(message)) return "hi-IN";
 
   const hindiWords =
     /\b(hello|namaste|kaise|ho|hai|hain|kya|mera|meri|naam|accha|theek|dhanyavaad|shukriya|batao|suno|mujhe|aap|tum|kar|raha|rahi)\b/i;
 
-  if (hindiWords.test(message)) return "hi-IN";
-
-  return "en-IN";
+  return hindiWords.test(message) ? "hi-IN" : "en-IN";
 }
 
-// Select the best available voice
+// Select voice
 function selectVoice(language) {
   const voices = availableVoices.length
     ? availableVoices
     : window.speechSynthesis.getVoices();
 
-  const langPrefix = language.toLowerCase().split("-")[0];
+  const prefix = language.toLowerCase().split("-")[0];
 
-  const matchingVoices = voices.filter(
-    voice => voice.lang.toLowerCase().startsWith(langPrefix)
+  const matching = voices.filter(voice =>
+    voice.lang.toLowerCase().startsWith(prefix)
   );
 
-  if (!matchingVoices.length) return null;
+  if (!matching.length) return null;
 
-  const femaleVoice = matchingVoices.find(voice =>
+  const female = matching.find(voice =>
     /female|woman|zira|samantha|heera|google.*female/i.test(voice.name)
   );
 
-  const indianVoice = matchingVoices.find(voice =>
+  const indian = matching.find(voice =>
     /india|indian|heera/i.test(voice.name)
   );
 
-  return femaleVoice || indianVoice || matchingVoices[0];
+  return female || indian || matching[0];
 }
 
 // AARU speaks
@@ -83,6 +82,7 @@ function speak(message) {
   setStatus(message);
 }
 
+// Add chat message
 function addMessage(sender, message, className) {
   const p = document.createElement("p");
   p.className = `message ${className}`;
@@ -92,11 +92,10 @@ function addMessage(sender, message, className) {
   $("chatMessages").scrollTop = $("chatMessages").scrollHeight;
 }
 
-// Demo replies in Hindi and English
+// Demo replies
 function basicReply(message) {
   const value = message.toLowerCase();
-  const language = detectLanguage(message);
-  const hindi = language === "hi-IN";
+  const hindi = detectLanguage(message) === "hi-IN";
 
   if (
     value.includes("hello") ||
@@ -145,7 +144,6 @@ $("chatForm").addEventListener("submit", (event) => {
   addMessage("Boss", message, "boss-message");
 
   const reply = basicReply(message);
-
   addMessage("AARU", reply, "aaru-message");
 
   $("messageInput").value = "";
@@ -166,7 +164,8 @@ $("startCamera").addEventListener("click", async () => {
 
     $("cameraPreview").srcObject = cameraStream;
     $("cameraPreview").style.display = "block";
-    $("cameraStatus").textContent = "Camera is on. Press Stop camera when finished.";
+    $("cameraStatus").textContent =
+      "Camera is on. Press Stop camera when finished.";
 
   } catch (error) {
     $("cameraStatus").textContent =
@@ -257,7 +256,7 @@ document.querySelectorAll(".mode").forEach(button => {
   });
 });
 
-// Voice recognition
+// Voice Recognition
 const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -267,43 +266,71 @@ if (SpeechRecognition) {
   recognition.lang = "hi-IN";
   recognition.continuous = false;
   recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
 
   recognition.onstart = () => {
-    $("voiceStatus").textContent = "AARU is listening...";
+    gotSpeechResult = false;
+    $("voiceStatus").textContent =
+      "AARU सुन रही है... अब बोलिए Boss!";
   };
 
   recognition.onresult = (event) => {
-    $("messageInput").value =
-      event.results[0][0].transcript;
+    const transcript = event.results[0][0].transcript.trim();
 
+    if (!transcript) return;
+
+    gotSpeechResult = true;
+    $("voiceStatus").textContent = "आपकी आवाज़ पहचान ली गई!";
+
+    $("messageInput").value = transcript;
     $("chatForm").requestSubmit();
   };
 
-  recognition.onerror = () => {
+  recognition.onnomatch = () => {
     $("voiceStatus").textContent =
-      "Voice recognition unavailable or permission denied.";
+      "आवाज़ मिली, लेकिन शब्द समझ नहीं आए। दोबारा बोलिए।";
+  };
+
+  recognition.onerror = (event) => {
+    const errors = {
+      "not-allowed": "Microphone permission नहीं मिली।",
+      "service-not-allowed": "Speech Recognition service उपलब्ध नहीं है।",
+      "no-speech": "कोई आवाज़ नहीं मिली। फिर से कोशिश करें।",
+      "network": "Voice Recognition के लिए नेटवर्क समस्या है।",
+      "audio-capture": "Microphone से आवाज़ नहीं मिल रही।",
+      "language-not-supported": "यह भाषा उपलब्ध नहीं है।",
+      "aborted": "Voice Recognition रोक दिया गया।"
+    };
+
+    $("voiceStatus").textContent =
+      errors[event.error] || `Voice Error: ${event.error}`;
   };
 
   recognition.onend = () => {
-    $("voiceStatus").textContent = "Voice is off.";
+    if (!gotSpeechResult) {
+      $("voiceStatus").textContent +=
+        " फिर से Start Voice दबाएँ।";
+    }
   };
 }
 
+// Start Voice
 $("startVoice").addEventListener("click", () => {
   if (!recognition) {
     $("voiceStatus").textContent =
-      "This browser does not support speech recognition.";
+      "इस browser में Speech Recognition उपलब्ध नहीं है।";
     return;
   }
 
   try {
     recognition.start();
-  } catch {
+  } catch (error) {
     $("voiceStatus").textContent =
-      "Voice is already starting. Please wait.";
+      "Voice शुरू नहीं हुई। थोड़ी देर बाद दोबारा कोशिश करें।";
   }
 });
 
+// Stop Voice
 $("stopVoice").addEventListener("click", () => {
   if (recognition) recognition.stop();
 
