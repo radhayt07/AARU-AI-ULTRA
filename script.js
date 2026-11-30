@@ -269,10 +269,22 @@ if (SpeechRecognition) {
   recognition.maxAlternatives = 1;
 
   recognition.onstart = () => {
-    gotSpeechResult = false;
-    $("voiceStatus").textContent =
-      "AARU सुन रही है... अब बोलिए Boss!";
-  };
+  gotSpeechResult = false;
+  $("voiceStatus").textContent =
+    "AARU सुन रही है... अब बोलिए Boss!";
+};
+
+recognition.onaudiostart = () => {
+  $("voiceStatus").textContent = "Microphone audio started...";
+};
+
+recognition.onspeechstart = () => {
+  $("voiceStatus").textContent = "AARU ने आपकी आवाज़ पकड़ ली!";
+};
+
+recognition.onspeechend = () => {
+  $("voiceStatus").textContent = "आवाज़ खत्म हुई, पहचान रही है...";
+};
 
   recognition.onresult = (event) => {
     const transcript = event.results[0][0].transcript.trim();
