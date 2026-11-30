@@ -372,3 +372,10 @@ $("stopVoice").addEventListener("click", () => {
 });
 
 setStatus("नमस्ते Boss! AARU का local demo तैयार है।");
+$("testVoice").addEventListener("click", () => {
+  const msg = new SpeechSynthesisUtterance("नमस्ते Boss! AARU बोल रही है।");
+  msg.lang = "hi-IN";
+  msg.volume = 1;
+  msg.rate = 0.9;
+  window.speechSynthesis.speak(msg);
+});
