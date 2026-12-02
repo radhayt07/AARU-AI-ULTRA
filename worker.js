@@ -42,7 +42,11 @@ export default {
 
       return new Response(JSON.stringify({
         success: true,
-        reply: result.response
+        reply:
+  result.response ??
+  result.choices?.[0]?.message?.content ??
+  result.output_text ??
+  JSON.stringify(result)
       }), {
         headers: {
           ...corsHeaders,
