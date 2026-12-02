@@ -68,7 +68,8 @@ function speak(message) {
 
   const synth = window.speechSynthesis;
 
-  synth.cancel();
+synth.resume();
+synth.cancel();
 
   const utterance = new SpeechSynthesisUtterance(message);
   const language = detectLanguage(message);
