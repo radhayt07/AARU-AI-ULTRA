@@ -372,5 +372,3 @@ $("testVoice").onclick = function () {
 
   setStatus("AARU बोल रही है, Boss!");
 };
-// AARU AI BRAIN CONNECTION
-const AARU_BRAIN_URL = "https://aaru-ai-brain.radhayt075-23d.workers.dev";
