@@ -146,7 +146,7 @@ $("chatForm").addEventListener("submit", async (event) => {
 
   } catch (error) {
     console.error("AARU AI Error:", error);
-    const reply = "Boss, AI Brain से कनेक्शन नहीं हो पाया। कृपया दोबारा कोशिश करें।";
+    const reply = "Boss, Error: " + error.message;
     addMessage("AARU", reply, "aaru-message");
     setStatus("AARU Brain Connection Error");
   }
