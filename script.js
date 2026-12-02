@@ -153,19 +153,42 @@ function basicReply(message) {
 }
 
 // Chat
-$("chatForm").addEventListener("submit", (event) => {
+// Chat - Connected to AARU AI Brain
+$("chatForm").addEventListener("submit", async (event) => {
   event.preventDefault();
 
   const message = $("messageInput").value.trim();
   if (!message) return;
 
   addMessage("Boss", message, "boss-message");
-
-  const reply = basicReply(message);
-  addMessage("AARU", reply, "aaru-message");
-
   $("messageInput").value = "";
-  speak(reply);
+  setStatus("AARU सोच रही है, Boss...");
+
+  try {
+    const response = await fetch(AARU_BRAIN_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ message })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || "AI response failed");
+    }
+
+    const reply = data.reply;
+    addMessage("AARU", reply, "aaru-message");
+    speak(reply);
+
+  } catch (error) {
+    console.error("AARU AI Error:", error);
+    const reply = "Boss, AI Brain से कनेक्शन नहीं हो पाया। कृपया दोबारा कोशिश करें।";
+    addMessage("AARU", reply, "aaru-message");
+    setStatus("AARU Brain Connection Error");
+  }
 });
 
 // Camera
