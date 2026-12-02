@@ -110,47 +110,8 @@ function addMessage(sender, message, className) {
   $("chatMessages").scrollTop = $("chatMessages").scrollHeight;
 }
 
-// Demo replies
-function basicReply(message) {
-  const value = message.toLowerCase();
-  const hindi = detectLanguage(message) === "hi-IN";
-
-  if (
-    value.includes("hello") ||
-    value.includes("नमस्ते") ||
-    value.includes("hi")
-  ) {
-    return hindi
-      ? "नमस्ते Boss! बताइए, मैं आपकी क्या मदद करूँ?"
-      : "Hello Boss! How can I help you today?";
-  }
-
-  if (value.includes("naam") || value.includes("नाम")) {
-    return hindi
-      ? "मेरा नाम AARU AI ULTRA है, Boss."
-      : "My name is AARU AI ULTRA, Boss.";
-  }
-
-  if (
-    value.includes("kaise ho") ||
-    value.includes("कैसी हो") ||
-    value.includes("how are you")
-  ) {
-    return hindi
-      ? "मैं तैयार हूँ Boss! आप कैसे हैं?"
-      : "I am ready, Boss! How are you?";
-  }
-
-  if (value.includes("time") || value.includes("समय")) {
-    return hindi
-      ? `Boss, अभी ${new Date().toLocaleTimeString("hi-IN")} बजे हैं।`
-      : `Boss, the time is ${new Date().toLocaleTimeString("en-IN")}.`;
-  }
-
-  return hindi
-    ? "Boss, आपकी बात समझी। अभी मैं Demo Mode में हूँ। असली AI जवाबों के लिए सुरक्षित AI service जोड़नी होगी।"
-    : "Boss, I understood you. I am currently in Demo Mode. A secure AI service is needed for real AI answers.";
-}
+// AARU AI BRAIN CONNECTION
+const AARU_BRAIN_URL = "https://aaru-ai-brain.radhayt075-23d.workers.dev";
 
 // Chat
 // Chat - Connected to AARU AI Brain
