@@ -142,6 +142,8 @@ $("chatForm").addEventListener("submit", async (event) => {
 
     const reply = data.reply;
     addMessage("AARU", reply, "aaru-message");
+    await new Promise(resolve => setTimeout(resolve, 300));
+window.speechSynthesis.cancel();
     speak(reply);
 
   } catch (error) {
