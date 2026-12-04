@@ -1,13 +1,12 @@
 
 "use strict";
 
-/* =========================================
-   AARU AI ULTRA — COMPLETE SCRIPT
-   Chat • Brain • Memory • Voice • Camera
-   Diary • Chat History • Smart Modes
-   ========================================= */
+/* AARU AI ULTRA
+   Chat • Brain • D1 Memory • Voice
+   Live Camera Vision • Diary • Chat History
+*/
 
-const $ = (id) => document.getElementById(id);
+const $ = id => document.getElementById(id);
 
 const AARU_BRAIN_URL =
   "https://aaru-ai-brain.radhayt075-23d.workers.dev";
@@ -25,13 +24,13 @@ let availableVoices = [];
 let currentMode = localStorage.getItem(STORAGE.mode) || "Personal";
 let isListening = false;
 let isSpeaking = false;
+let isSending = false;
 
-/* ---------- SAFE STORAGE ---------- */
+/* STORAGE */
 
 function readStorage(key, fallback = []) {
   try {
-    const value = JSON.parse(localStorage.getItem(key));
-    return value ?? fallback;
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
   } catch {
     return fallback;
   }
@@ -42,13 +41,13 @@ function writeStorage(key, value) {
     localStorage.setItem(key, JSON.stringify(value));
     return true;
   } catch (error) {
-    console.error("Storage error:", error);
-    setStatus("Boss, storage में जगह की समस्या है।");
+    console.error(error);
+    setStatus("Storage में समस्या है।");
     return false;
   }
 }
 
-/* ---------- STATUS ---------- */
+/* STATUS */
 
 function setStatus(message) {
   const element = $("assistantStatus");
@@ -60,7 +59,7 @@ function setText(id, message) {
   if (element) element.textContent = message;
 }
 
-/* ---------- LANGUAGE ---------- */
+/* LANGUAGE */
 
 function detectLanguage(message) {
   if (/[\u0900-\u097F]/.test(message)) return "hi-IN";
@@ -71,7 +70,7 @@ function detectLanguage(message) {
   return hindiWords.test(message) ? "hi-IN" : "en-IN";
 }
 
-/* ---------- FEMALE VOICE SELECTION ---------- */
+/* VOICE OUTPUT */
 
 function loadVoices() {
   if (!("speechSynthesis" in window)) return;
@@ -89,25 +88,18 @@ function selectVoice(language) {
     : window.speechSynthesis.getVoices();
 
   const prefix = language.split("-")[0].toLowerCase();
-
   const matching = voices.filter(voice =>
     voice.lang.toLowerCase().startsWith(prefix)
   );
 
   if (!matching.length) return null;
 
-  const female = matching.find(voice =>
+  return matching.find(voice =>
     /female|woman|zira|samantha|heera|priya|google.*female/i.test(voice.name)
-  );
-
-  const indian = matching.find(voice =>
+  ) || matching.find(voice =>
     /india|indian|heera|hindi/i.test(voice.name)
-  );
-
-  return female || indian || matching[0];
+  ) || matching[0];
 }
-
-/* ---------- AARU VOICE OUTPUT ---------- */
 
 function speak(message) {
   if (!message || !("speechSynthesis" in window)) {
@@ -116,7 +108,6 @@ function speak(message) {
   }
 
   const synth = window.speechSynthesis;
-
   synth.cancel();
   loadVoices();
 
@@ -125,7 +116,6 @@ function speak(message) {
   );
 
   const language = detectLanguage(message);
-
   utterance.lang = language;
   utterance.rate = 0.92;
   utterance.pitch = 1.08;
@@ -136,23 +126,20 @@ function speak(message) {
 
   utterance.onstart = () => {
     isSpeaking = true;
-    setStatus("AARU बोल रही है, Boss!");
+    setStatus("AARU बोल रही है...");
   };
 
   utterance.onend = () => {
     isSpeaking = false;
-    setStatus("AARU तैयार है, Boss!");
+    setStatus("AARU तैयार है।");
   };
 
-  utterance.onerror = (event) => {
+  utterance.onerror = () => {
     isSpeaking = false;
-    console.error("Speech error:", event.error);
     setStatus("Voice में समस्या हुई।");
   };
 
-  setTimeout(() => {
-    synth.speak(utterance);
-  }, 150);
+  setTimeout(() => synth.speak(utterance), 150);
 }
 
 function stopSpeaking() {
@@ -162,7 +149,7 @@ function stopSpeaking() {
   isSpeaking = false;
 }
 
-/* ---------- CHAT HISTORY ---------- */
+/* CHAT HISTORY */
 
 function saveChatHistory() {
   const messages = $("chatMessages");
@@ -190,7 +177,6 @@ function addMessage(sender, message, className) {
 
   container.appendChild(p);
   container.scrollTop = container.scrollHeight;
-
   saveChatHistory();
 }
 
@@ -224,29 +210,59 @@ function addChatTools() {
   button.textContent = "Clear Chat";
 
   button.addEventListener("click", () => {
-    if (!confirm("Boss, क्या पूरी chat history हटानी है?")) return;
+    if (!confirm("क्या पूरी chat history हटानी है?")) return;
 
     const container = $("chatMessages");
     if (container) container.replaceChildren();
 
     localStorage.removeItem(STORAGE.chat);
-    addMessage("AARU", "नमस्ते Boss! नई बातचीत शुरू करते हैं।", "aaru-message");
-    setStatus("नई बातचीत तैयार है।");
+    addMessage("AARU", "नमस्ते! नई बातचीत शुरू करते हैं।", "aaru-message");
   });
 
   form.insertAdjacentElement("afterend", button);
 }
 
-/* ---------- AI BRAIN CONNECTION ---------- */
+/* LIVE CAMERA FRAME */
 
-async function askAaru(message) {
+function captureLiveFrame() {
+  const preview = $("cameraPreview");
+
+  if (
+    !cameraStream ||
+    !preview ||
+    preview.readyState < 2 ||
+    !preview.videoWidth ||
+    !preview.videoHeight
+  ) {
+    return null;
+  }
+
+  const maxWidth = 768;
+  const scale = Math.min(1, maxWidth / preview.videoWidth);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(preview.videoWidth * scale);
+  canvas.height = Math.round(preview.videoHeight * scale);
+
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+
+  context.drawImage(preview, 0, 0, canvas.width, canvas.height);
+
+  return canvas.toDataURL("image/jpeg", 0.65);
+}
+
+/* AI BRAIN CONNECTION */
+
+async function askAaru(message, image = null) {
   const response = await fetch(AARU_BRAIN_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      message: `[Current mode: ${currentMode}]\n${message}`
+      message: `[Current mode: ${currentMode}]\n${message}`,
+      image
     })
   });
 
@@ -265,18 +281,31 @@ async function askAaru(message) {
   return String(data.reply);
 }
 
-/* ---------- CHAT ---------- */
+/* CHAT */
 
 async function sendMessage(message) {
   const cleanMessage = String(message || "").trim();
-  if (!cleanMessage) return;
+  if (!cleanMessage || isSending) return;
 
+  isSending = true;
   addMessage("Boss", cleanMessage, "boss-message");
 
   const input = $("messageInput");
   if (input) input.value = "";
 
-  setStatus("AARU सोच रही है, Boss...");
+  let liveImage = null;
+
+  if (cameraStream) {
+    liveImage = captureLiveFrame();
+
+    if (liveImage) {
+      setStatus("AARU कैमरे का दृश्य देख रही है...");
+    } else {
+      setStatus("कैमरा फ्रेम तैयार नहीं हुआ।");
+    }
+  } else {
+    setStatus("AARU सोच रही है...");
+  }
 
   const formButtons = $("chatForm")
     ? $("chatForm").querySelectorAll("button")
@@ -285,7 +314,8 @@ async function sendMessage(message) {
   formButtons.forEach(button => button.disabled = true);
 
   try {
-    const reply = await askAaru(cleanMessage);
+    const reply = await askAaru(cleanMessage, liveImage);
+
     addMessage("AARU", reply, "aaru-message");
     speak(reply);
   } catch (error) {
@@ -293,12 +323,13 @@ async function sendMessage(message) {
 
     addMessage(
       "AARU",
-      "Boss, AI Brain से कनेक्शन नहीं हो पाया। थोड़ी देर बाद फिर कोशिश करें।",
+      "AI Brain से कनेक्शन नहीं हो पाया। थोड़ी देर बाद फिर कोशिश करें।",
       "aaru-message"
     );
 
-    setStatus("AI Brain Connection Error");
+    setStatus(error.message || "AI Brain Connection Error");
   } finally {
+    isSending = false;
     formButtons.forEach(button => button.disabled = false);
     if (input) input.focus();
   }
@@ -311,7 +342,7 @@ if ($("chatForm")) {
   });
 }
 
-/* ---------- CAMERA ---------- */
+/* CAMERA */
 
 async function startCamera() {
   try {
@@ -323,24 +354,29 @@ async function startCamera() {
 
     cameraStream = await navigator.mediaDevices.getUserMedia({
       video: {
-        facingMode: "user"
+        facingMode: "user",
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
       },
       audio: false
     });
 
     const preview = $("cameraPreview");
+
     if (preview) {
       preview.srcObject = cameraStream;
       preview.style.display = "block";
-      await preview.play().catch(() => {});
+      preview.playsInline = true;
+      await preview.play();
     }
 
-    setText("cameraStatus", "Camera चालू है, Boss!");
-    setStatus("AARU Camera तैयार है।");
+    setText("cameraStatus", "Live Camera चालू है। AARU से सवाल पूछें।");
+    setStatus("Live Vision तैयार है।");
 
   } catch (error) {
     console.error("Camera error:", error);
 
+    cameraStream = null;
     setText(
       "cameraStatus",
       "Camera नहीं खुला। Permission और HTTPS जाँचें।"
@@ -356,12 +392,14 @@ function stopCamera() {
   cameraStream = null;
 
   const preview = $("cameraPreview");
+
   if (preview) {
     preview.srcObject = null;
     preview.style.display = "none";
   }
 
   setText("cameraStatus", "Camera बंद है।");
+  setStatus("Live Vision बंद है।");
 }
 
 if ($("startCamera")) {
@@ -372,12 +410,11 @@ if ($("stopCamera")) {
   $("stopCamera").addEventListener("click", stopCamera);
 }
 
-/* ---------- CAMERA PHOTO CAPTURE ---------- */
+/* PHOTO CAPTURE */
 
 function addCameraCapture() {
   const preview = $("cameraPreview");
-  if (!preview || !$("startCamera")) return;
-  if ($("captureCamera")) return;
+  if (!preview || !$("startCamera") || $("captureCamera")) return;
 
   const captureButton = document.createElement("button");
   captureButton.id = "captureCamera";
@@ -398,29 +435,20 @@ function addCameraCapture() {
   cameraSection.appendChild(photoPreview);
 
   captureButton.addEventListener("click", () => {
-    if (!cameraStream || !preview.videoWidth) {
+    const image = captureLiveFrame();
+
+    if (!image) {
       setText("cameraStatus", "पहले Camera चालू करें।");
       return;
     }
 
-    const canvas = document.createElement("canvas");
-    canvas.width = preview.videoWidth;
-    canvas.height = preview.videoHeight;
-
-    const context = canvas.getContext("2d");
-    context.drawImage(preview, 0, 0);
-
-    photoPreview.src = canvas.toDataURL("image/jpeg", 0.88);
+    photoPreview.src = image;
     photoPreview.style.display = "block";
-
-    setText(
-      "cameraStatus",
-      "Photo इसी device पर तैयार हुई है। यह AI को upload नहीं हुई।"
-    );
+    setText("cameraStatus", "Photo इसी device पर तैयार हुई है।");
   });
 }
 
-/* ---------- MEMORY ---------- */
+/* MEMORY */
 
 function getMemories() {
   return readStorage(STORAGE.memories, []);
@@ -467,7 +495,7 @@ if ($("showMemory")) {
   });
 }
 
-/* ---------- DIARY ---------- */
+/* DIARY */
 
 if ($("saveDiary")) {
   $("saveDiary").addEventListener("click", () => {
@@ -523,7 +551,7 @@ function showDiary() {
   });
 }
 
-/* ---------- SMART MODES ---------- */
+/* SMART MODES */
 
 function activateMode(mode) {
   currentMode = mode;
@@ -536,7 +564,7 @@ function activateMode(mode) {
   });
 
   setText("modeStatus", `${mode} Mode Active`);
-  setStatus(`AARU ${mode} Mode में तैयार है, Boss!`);
+  setStatus(`AARU ${mode} Mode में तैयार है।`);
 }
 
 document.querySelectorAll(".mode").forEach(button => {
@@ -545,7 +573,7 @@ document.querySelectorAll(".mode").forEach(button => {
   });
 });
 
-/* ---------- VOICE INPUT ---------- */
+/* VOICE INPUT */
 
 const SpeechRecognition =
   window.SpeechRecognition ||
@@ -561,7 +589,6 @@ function setupVoiceRecognition() {
   }
 
   recognition = new SpeechRecognition();
-
   recognition.lang = "hi-IN";
   recognition.continuous = false;
   recognition.interimResults = false;
@@ -569,7 +596,7 @@ function setupVoiceRecognition() {
 
   recognition.onstart = () => {
     isListening = true;
-    setText("voiceStatus", "AARU सुन रही है, Boss...");
+    setText("voiceStatus", "AARU सुन रही है...");
   };
 
   recognition.onresult = event => {
@@ -627,7 +654,7 @@ function startVoice() {
   try {
     recognition.start();
   } catch (error) {
-    console.error("Voice start error:", error);
+    console.error(error);
     setText("voiceStatus", "Voice शुरू नहीं हुई। दोबारा कोशिश करें।");
   }
 }
@@ -639,7 +666,6 @@ function stopVoice() {
 
   stopSpeaking();
   isListening = false;
-
   setText("voiceStatus", "Voice बंद है।");
 }
 
@@ -653,15 +679,15 @@ if ($("stopVoice")) {
   $("stopVoice").addEventListener("click", stopVoice);
 }
 
-/* ---------- TEST VOICE ---------- */
+/* TEST VOICE */
 
 if ($("testVoice")) {
   $("testVoice").addEventListener("click", () => {
-    speak("नमस्ते Boss! मैं AARU हूँ। बताइए, मैं आपकी क्या मदद कर सकती हूँ?");
+    speak("नमस्ते! मैं AARU हूँ। बताइए, मैं आपकी क्या मदद कर सकती हूँ?");
   });
 }
 
-/* ---------- APP STARTUP ---------- */
+/* APP STARTUP */
 
 function initializeAaru() {
   restoreChatHistory();
@@ -669,8 +695,7 @@ function initializeAaru() {
   addCameraCapture();
   showDiary();
   activateMode(currentMode);
-
-  setStatus("नमस्ते Boss! AARU AI ULTRA तैयार है।");
+  setStatus("नमस्ते! AARU AI ULTRA तैयार है।");
 
   console.log("AARU AI ULTRA initialized successfully.");
 }
@@ -681,7 +706,7 @@ if (document.readyState === "loading") {
   initializeAaru();
 }
 
-/* ---------- CLEANUP ---------- */
+/* CLEANUP */
 
 window.addEventListener("pagehide", () => {
   stopCamera();
