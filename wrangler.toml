@@ -1,4 +1,3 @@
-
 name = "aaru-ai-brain"
 main = "worker.js"
 compatibility_date = "2026-12-01"
@@ -10,3 +9,10 @@ binding = "AI"
 binding = "DB"
 database_name = "aaru-memory"
 database_id = "aeb37063-9c32-4045-adc2-113f9c2b8f92"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = true
