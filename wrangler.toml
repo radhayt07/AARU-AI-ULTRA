@@ -1,6 +1,12 @@
+
 name = "aaru-ai-brain"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
 [ai]
 binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aaru-memory"
+database_id = "aeb37063-9c32-4045-adc2-113f9c2b8f92"
