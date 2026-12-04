@@ -6,6 +6,7 @@ const CORS_HEADERS = {
 };
 
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const GROQ_MODEL = "whisper-large-v3-turbo";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -19,31 +20,14 @@ function json(data, status = 200) {
 
 function extractReply(result) {
   if (typeof result === "string") return result;
-
-  if (typeof result?.response === "string") {
-    return result.response;
-  }
-
-  if (typeof result?.result?.response === "string") {
-    return result.result.response;
-  }
-
-  if (typeof result?.text === "string") {
-    return result.text;
-  }
-
-  if (typeof result?.output_text === "string") {
-    return result.output_text;
-  }
-
+  if (typeof result?.response === "string") return result.response;
+  if (typeof result?.result?.response === "string") return result.result.response;
+  if (typeof result?.text === "string") return result.text;
+  if (typeof result?.output_text === "string") return result.output_text;
   if (typeof result?.choices?.[0]?.message?.content === "string") {
     return result.choices[0].message.content;
   }
-
-  if (typeof result?.result === "string") {
-    return result.result;
-  }
-
+  if (typeof result?.result === "string") return result.result;
   return "";
 }
 
@@ -66,6 +50,52 @@ async function setupDatabase(DB) {
   `).run();
 }
 
+async function transcribeAudio(audio, env) {
+  if (!env.GROQ_API_KEY) {
+    throw new Error("Groq API Key उपलब्ध नहीं है।");
+  }
+
+  if (!audio || !audio.size) {
+    throw new Error("Audio file खाली है।");
+  }
+
+  if (audio.size > 24 * 1024 * 1024) {
+    throw new Error("Audio file 24 MB से बड़ी है।");
+  }
+
+  const form = new FormData();
+  form.append("file", audio, audio.name || "aaru-audio.webm");
+  form.append("model", GROQ_MODEL);
+  form.append("response_format", "json");
+
+  const response = await fetch(
+    "https://api.groq.com/openai/v1/audio/transcriptions",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.GROQ_API_KEY}`
+      },
+      body: form
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      result?.error?.message || "Groq transcription failed"
+    );
+  }
+
+  const transcript = String(result.text || "").trim();
+
+  if (!transcript) {
+    throw new Error("आवाज़ से कोई शब्द समझ नहीं आया।");
+  }
+
+  return transcript;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -75,15 +105,12 @@ export default {
     if (request.method === "GET") {
       return json({
         success: true,
-        message: "AARU AI Brain is Online"
+        message: "AARU AI Brain with Groq Voice is Online"
       });
     }
 
     if (request.method !== "POST") {
-      return json({
-        success: false,
-        error: "Method not allowed"
-      }, 405);
+      return json({ success: false, error: "Method not allowed" }, 405);
     }
 
     try {
@@ -91,8 +118,34 @@ export default {
         throw new Error("AI या DB binding उपलब्ध नहीं है।");
       }
 
-      const body = await request.json();
-      const message = String(body.message || "").trim();
+      const contentType = request.headers.get("content-type") || "";
+      let message = "";
+      let transcript = "";
+
+      if (contentType.includes("multipart/form-data")) {
+        const form = await request.formData();
+        const audio = form.get("audio");
+
+        if (!(audio instanceof File)) {
+          return json({
+            success: false,
+            error: "Audio file नहीं मिली।"
+          }, 400);
+        }
+
+        transcript = await transcribeAudio(audio, env);
+        message = transcript;
+      } else {
+        const body = await request.json();
+        message = String(body.message || "").trim();
+
+        if (body.image) {
+          return json({
+            success: false,
+            error: "Camera Vision अभी अस्थायी रूप से बंद है।"
+          }, 400);
+        }
+      }
 
       if (!message) {
         return json({
@@ -108,17 +161,8 @@ export default {
         }, 400);
       }
 
-      // इस टेस्ट में कैमरा इमेज अस्थायी रूप से बंद है।
-      if (body.image) {
-        return json({
-          success: false,
-          error: "पहले कैमरा बंद करके टेक्स्ट AI टेस्ट करें।"
-        }, 400);
-      }
-
       await setupDatabase(env.DB);
 
-      // Memory save
       const rememberPattern =
         /(?:yaad rakhna|yaad rakh|yaad kar lena|remember this|remember that|please remember|save this)/i;
 
@@ -140,7 +184,6 @@ export default {
         }
       }
 
-      // Load saved memories
       const memoryRows = await env.DB.prepare(
         "SELECT memory FROM aaru_memories_v2 ORDER BY id DESC LIMIT 20"
       ).all();
@@ -149,7 +192,6 @@ export default {
         .map(row => row.memory)
         .reverse();
 
-      // Load recent conversation
       const historyRows = await env.DB.prepare(
         `SELECT user_message, assistant_reply
          FROM aaru_conversations_v2
@@ -160,12 +202,10 @@ export default {
 
       const systemPrompt = `
 You are AARU, a friendly, intelligent and respectful AI assistant.
-
 Speak naturally in the language the user uses, including Hindi and Hinglish.
 Give useful, clear and accurate answers.
 Keep simple answers short.
 Be honest when you do not know something.
-Never pretend to see an image when none was provided.
 Use saved memories when relevant.
 
 Saved memories:
@@ -173,27 +213,14 @@ ${memories.join("\n") || "No saved memories yet."}
 `;
 
       const messages = [
-        {
-          role: "system",
-          content: systemPrompt
-        },
+        { role: "system", content: systemPrompt },
         ...history.flatMap(item => [
-          {
-            role: "user",
-            content: item.user_message
-          },
-          {
-            role: "assistant",
-            content: item.assistant_reply
-          }
+          { role: "user", content: item.user_message },
+          { role: "assistant", content: item.assistant_reply }
         ]),
-        {
-          role: "user",
-          content: message
-        }
+        { role: "user", content: message }
       ];
 
-      // AI request
       const result = await env.AI.run(MODEL, {
         messages,
         max_tokens: 500
@@ -202,18 +229,9 @@ ${memories.join("\n") || "No saved memories yet."}
       const reply = extractReply(result).trim();
 
       if (!reply) {
-        const returnedFields =
-          result && typeof result === "object"
-            ? Object.keys(result).join(", ")
-            : typeof result;
-
-        throw new Error(
-          "AI ने जवाब नहीं दिया। Returned fields: " +
-          (returnedFields || "none")
-        );
+        throw new Error("AI ने जवाब नहीं दिया।");
       }
 
-      // Save conversation
       await env.DB.prepare(
         `INSERT INTO aaru_conversations_v2
          (user_message, assistant_reply)
@@ -222,6 +240,7 @@ ${memories.join("\n") || "No saved memories yet."}
 
       return json({
         success: true,
+        transcript: transcript || null,
         reply,
         memorySaved,
         visionUsed: false
