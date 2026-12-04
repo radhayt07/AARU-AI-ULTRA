@@ -113,17 +113,16 @@ function selectVoice(language) {
   ) || matching[0];
 }
 
+
 function speak(message) {
   if (!message || !("speechSynthesis" in window)) {
     setStatus("इस browser में Voice उपलब्ध नहीं है।");
-    if (autoConversation) {
-      setTimeout(startVoice, 1000);
-    }
     return;
   }
 
   const synth = window.speechSynthesis;
   synth.cancel();
+  synth.resume();
   loadVoices();
 
   const utterance = new SpeechSynthesisUtterance(
@@ -150,20 +149,24 @@ function speak(message) {
     setStatus("AARU तैयार है।");
 
     if (autoConversation) {
-      setTimeout(startVoice, 700);
+      setTimeout(startVoice, 1000);
     }
   };
 
-  utterance.onerror = () => {
+  utterance.onerror = (event) => {
     isSpeaking = false;
-    setStatus("Voice में समस्या हुई।");
+    console.error("Speech error:", event);
+    setStatus("आवाज़ चलाने में समस्या हुई।");
 
     if (autoConversation) {
-      setTimeout(startVoice, 1200);
+      setTimeout(startVoice, 1500);
     }
   };
 
-  setTimeout(() => synth.speak(utterance), 150);
+  setTimeout(() => {
+    synth.resume();
+    synth.speak(utterance);
+  }, 300);
 }
 
 function stopSpeaking() {
@@ -616,6 +619,18 @@ async function sendAudioToGroq(blob, mimeType) {
 
 function enableVoiceConversation() {
   autoConversation = true;
+
+  if ("speechSynthesis" in window) {
+    const synth = window.speechSynthesis;
+    synth.cancel();
+
+    const unlock = new SpeechSynthesisUtterance(" ");
+    unlock.volume = 0;
+
+    synth.speak(unlock);
+    synth.resume();
+  }
+
   startVoice();
 }
 
