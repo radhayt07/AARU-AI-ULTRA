@@ -1,28 +1,64 @@
 
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type"
+};
+
+const TEXT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": "application/json"
+    }
+  });
+}
+
+function getReply(result) {
+  return (
+    result?.response ||
+    result?.result?.response ||
+    result?.description ||
+    result?.result ||
+    "Mujhe jawab nahi mil paya. Dobara puchho."
+  );
+}
+
+async function setupDatabase(DB) {
+  await DB.prepare(`
+    CREATE TABLE IF NOT EXISTS aaru_memories_v2 (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      memory TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  await DB.prepare(`
+    CREATE TABLE IF NOT EXISTS aaru_conversations_v2 (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_message TEXT NOT NULL,
+      assistant_reply TEXT NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+}
+
 export default {
   async fetch(request, env) {
-    const corsHeaders = {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST, OPTIONS, GET",
-      "Access-Control-Allow-Headers": "Content-Type"
-    };
-
-    const json = (data, status = 200) =>
-      new Response(JSON.stringify(data), {
-        status,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": "application/json; charset=utf-8"
-        }
-      });
-
     if (request.method === "OPTIONS") {
-      return new Response(null, { headers: corsHeaders });
+      return new Response(null, {
+        headers: CORS_HEADERS
+      });
     }
 
     if (request.method === "GET") {
-      return new Response("AARU AI Brain is Online!", {
-        headers: corsHeaders
+      return json({
+        success: true,
+        message: "AARU AI Brain with Memory and Vision is Online"
       });
     }
 
@@ -32,43 +68,46 @@ export default {
 
     try {
       if (!env.AI || !env.DB) {
-        throw new Error("AI or D1 Database binding is missing.");
+        throw new Error("AI or D1 binding missing");
       }
 
-      // Create AARU's tables if they do not exist.
-      await env.DB.prepare(`
-        CREATE TABLE IF NOT EXISTS aaru_memories_v2 (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          memory TEXT NOT NULL,
-          created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-      `).run();
-
-      await env.DB.prepare(`
-        CREATE TABLE IF NOT EXISTS aaru_conversations_v2 (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          user_message TEXT NOT NULL,
-          assistant_reply TEXT NOT NULL,
-          created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-      `).run();
+      await setupDatabase(env.DB);
 
       const body = await request.json();
       const message = String(body.message || "").trim();
+      const image = body.image || null;
 
       if (!message) {
-        return json({ success: false, error: "Message is required" }, 400);
+        return json({
+          success: false,
+          error: "Message is required"
+        }, 400);
       }
 
       if (message.length > 10000) {
-        return json({ success: false, error: "Message is too long" }, 400);
+        return json({
+          success: false,
+          error: "Message is too long"
+        }, 400);
       }
 
-      // Detect an explicit request to remember something.
+      if (image && (
+        typeof image !== "string" ||
+        !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(image) ||
+        image.length > 2000000
+      )) {
+        return json({
+          success: false,
+          error: "Invalid image or image too large"
+        }, 400);
+      }
+
+      // Save a memory when the user asks AARU to remember it.
       const rememberPattern =
         /(?:yaad rakhna|yaad rakh|yaad kar lena|remember this|remember that|please remember|save this)/i;
 
       const rememberMatch = message.match(rememberPattern);
+      let memorySaved = false;
 
       if (rememberMatch) {
         const memoryText = message
@@ -79,113 +118,105 @@ export default {
         if (memoryText.length >= 2) {
           await env.DB.prepare(
             "INSERT INTO aaru_memories_v2 (memory) VALUES (?)"
-          ).bind(memoryText.slice(0, 2000)).run();
+          ).bind(memoryText).run();
+
+          memorySaved = true;
         }
       }
 
-      // Load saved memories.
-      const memoryResult = await env.DB.prepare(`
-        SELECT memory FROM aaru_memories_v2
-        ORDER BY id DESC LIMIT 20
-      `).all();
+      const memoryRows = await env.DB.prepare(
+        "SELECT memory FROM aaru_memories_v2 ORDER BY id DESC LIMIT 20"
+      ).all();
 
-      const memories = (memoryResult.results || [])
-        .map(item => item.memory)
+      const memories = (memoryRows.results || [])
+        .map(row => row.memory)
         .reverse();
 
-      // Load recent conversations.
-      const conversationResult = await env.DB.prepare(`
-        SELECT user_message, assistant_reply
-        FROM aaru_conversations_v2
-        ORDER BY id DESC LIMIT 12
-      `).all();
+      const historyRows = await env.DB.prepare(
+        `SELECT user_message, assistant_reply
+         FROM aaru_conversations_v2
+         ORDER BY id DESC LIMIT 12`
+      ).all();
 
-      const history = (conversationResult.results || [])
-        .reverse();
+      const history = (historyRows.results || []).reverse();
 
       const systemPrompt = `
-You are AARU AI ULTRA, a helpful, friendly and intelligent AI assistant.
+You are AARU, a friendly, intelligent and respectful AI assistant.
+Speak naturally in the language the user uses, including Hindi and Hinglish.
+Be honest. Never pretend to see an image when no image was provided.
+Use the saved memories when relevant.
 
-Language:
-- Understand and respond naturally in Hindi, Hinglish and English.
-- Usually reply in the language the user uses.
-- Keep answers clear and useful.
+Saved memories:
+${memories.join("\n") || "No saved memories yet."}
 
-Personality:
-- Be respectful and friendly.
-- Address the user as Boss when natural.
-- Never pretend to be a human.
-- Never claim to see a camera or image unless image input is actually provided.
-
-Long-term memories:
-${memories.length
-  ? memories.map((m, i) => `${i + 1}. ${m}`).join("\n")
-  : "No saved memories yet."}
-
-Use these memories only when relevant. Do not invent personal details.
-
-The recent conversation history is also provided separately.
+When an image is provided, carefully inspect it and answer the user's question
+based only on what is visible. If something is unclear, say so.
+Do not claim certainty about a person's identity from their appearance.
 `;
 
-      const messages = [
-        { role: "system", content: systemPrompt }
-      ];
+      let result;
 
-      for (const item of history) {
-        messages.push({
-          role: "user",
-          content: item.user_message
+      if (image) {
+        // Vision request: image is supplied as a data URL.
+        const messages = [
+          { role: "system", content: systemPrompt },
+          ...history.flatMap(item => [
+            { role: "user", content: item.user_message },
+            { role: "assistant", content: item.assistant_reply }
+          ]),
+          {
+            role: "user",
+            content: [
+              { type: "text", text: message },
+              {
+                type: "image_url",
+                image_url: { url: image }
+              }
+            ]
+          }
+        ];
+
+        result = await env.AI.run(VISION_MODEL, {
+          messages,
+          max_tokens: 500
         });
+      } else {
+        const messages = [
+          { role: "system", content: systemPrompt },
+          ...history.flatMap(item => [
+            { role: "user", content: item.user_message },
+            { role: "assistant", content: item.assistant_reply }
+          ]),
+          { role: "user", content: message }
+        ];
 
-        messages.push({
-          role: "assistant",
-          content: item.assistant_reply
+        result = await env.AI.run(TEXT_MODEL, {
+          messages,
+          max_tokens: 500
         });
       }
 
-      messages.push({
-        role: "user",
-        content: message
-      });
+      const reply = String(getReply(result));
 
-      const result = await env.AI.run(
-        "@cf/google/gemma-4-26b-a4b-it",
-        { messages }
-      );
-
-      const reply =
-        result.response ??
-        result.choices?.[0]?.message?.content ??
-        result.output_text;
-
-      if (!reply) {
-        throw new Error("AI returned an empty response.");
-      }
-
-      const finalReply = String(reply);
-
-      // Save this conversation in D1.
-      await env.DB.prepare(`
-        INSERT INTO aaru_conversations_v2
-        (user_message, assistant_reply)
-        VALUES (?, ?)
-      `).bind(
-        message,
-        finalReply
+      await env.DB.prepare(
+        `INSERT INTO aaru_conversations_v2
+         (user_message, assistant_reply) VALUES (?, ?)`
+      ).bind(
+        image ? `[Live Vision] ${message}` : message,
+        reply
       ).run();
 
       return json({
         success: true,
-        reply: finalReply,
-        memorySaved: Boolean(rememberMatch)
+        reply,
+        memorySaved,
+        visionUsed: Boolean(image)
       });
 
     } catch (error) {
-      console.error("AARU Worker Error:", error);
-
       return json({
         success: false,
-        error: error.message || "Internal server error"
+        error: error?.message || "AARU server error"
       }, 500);
     }
   }
