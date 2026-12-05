@@ -197,7 +197,7 @@ export default {
         });
 
       } catch (error) {
-        console.error("AARU SPEAK ERROR:", error);
+        console.error("AARU SPEAK ERROR:", error?.message, error?.stack);
         return json({
           success: false,
           error: error?.message || "Speech generation failed"
