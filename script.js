@@ -113,78 +113,56 @@ function selectVoice(language) {
   ) || matching[0];
 }
 
-
-
-async function speak(message) {
+function speak(message) {
   const text = String(message || "").trim();
   if (!text) return;
 
-  try {
-    if (window.__aaruAudioPlayer) {
-      window.__aaruAudioPlayer.pause();
-      window.__aaruAudioPlayer.currentTime = 0;
-    }
-
-    isSpeaking = true;
-    setStatus("AARU की नई आवाज़ तैयार हो रही है...");
-
-    const response = await fetch(`${AARU_BRAIN_URL}/speak`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ text })
-    });
-
-    if (!response.ok) {
-      let errorMessage = "Gemini Voice में समस्या हुई।";
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.error || errorMessage;
-      } catch (_) {}
-      throw new Error(errorMessage);
-    }
-
-    const audioBlob = await response.blob();
-
-    if (!audioBlob.size) {
-      throw new Error("Audio खाली मिला।");
-    }
-
-    const audioUrl = URL.createObjectURL(audioBlob);
-     window.__aaruAudioUrl = audioUrl;
-    const player = new Audio(audioUrl);
-
-    window.__aaruAudioPlayer = player;
-
-    player.onended = () => {
-      URL.revokeObjectURL(audioUrl);
-      isSpeaking = false;
-      setStatus("AARU तैयार है।");
-
-      if (autoConversation) {
-        setTimeout(startVoice, 1000);
-      }
-    };
-
-    player.onerror = () => {
-      URL.revokeObjectURL(audioUrl);
-      isSpeaking = false;
-      setStatus("AARU की आवाज़ चलाने में समस्या हुई।");
-    };
-
-    await player.play();
-
-    setStatus("AARU बोल रही है...");
-  } catch (error) {
-    isSpeaking = false;
-    console.error("Gemini Voice Error:", error);
-    setStatus("Voice समस्या: " + error.message);
+  if (!("speechSynthesis" in window)) {
+    setStatus("इस browser में Voice उपलब्ध नहीं है।");
+    return;
   }
+
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  synth.resume();
+  loadVoices();
+
+  const utterance = new SpeechSynthesisUtterance(
+    text.replace(/[*#_`]/g, "")
+  );
+
+  const language = detectLanguage(text);
+
+  utterance.lang = language;
+  utterance.rate = 0.95;
+  utterance.pitch = 1.05;
+  utterance.volume = 1;
+
+  const selectedVoice = selectVoice(language);
+  if (selectedVoice) utterance.voice = selectedVoice;
+
+  isSpeaking = true;
+
+  utterance.onstart = () => {
+    setStatus("AARU बोल रही है...");
+  };
+
+  utterance.onend = () => {
+    isSpeaking = false;
+    setStatus("AARU तैयार है।");
+
+    if (autoConversation) {
+      setTimeout(startVoice, 1000);
+    }
+  };
+
+  utterance.onerror = () => {
+    isSpeaking = false;
+    setStatus("AARU की आवाज़ में समस्या हुई।");
+  };
+
+  synth.speak(utterance);
 }
-
-
-
 function stopSpeaking() {
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
