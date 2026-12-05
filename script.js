@@ -114,67 +114,100 @@ function selectVoice(language) {
 }
 
 
-function speak(message) {
-  if (!message || !("speechSynthesis" in window)) {
-    setStatus("इस browser में Voice उपलब्ध नहीं है।");
-    return;
-  }
 
-  const synth = window.speechSynthesis;
-  synth.cancel();
-  synth.resume();
-  loadVoices();
+async function speak(message) {
+  const text = String(message || "").trim();
+  if (!text) return;
 
-  const utterance = new SpeechSynthesisUtterance(
-    String(message).replace(/[*#_`]/g, "")
-  );
+  try {
+    if (window.__aaruAudioPlayer) {
+      window.__aaruAudioPlayer.pause();
+      window.__aaruAudioPlayer.currentTime = 0;
+    }
 
-  const language = detectLanguage(message);
-
-  utterance.lang = language;
-  utterance.rate = 0.92;
-  utterance.pitch = 1.08;
-  utterance.volume = 1;
-
-  const voice = selectVoice(language);
-  if (voice) utterance.voice = voice;
-
-  utterance.onstart = () => {
     isSpeaking = true;
+    setStatus("AARU की नई आवाज़ तैयार हो रही है...");
+
+    const response = await fetch(`${AARU_BRAIN_URL}/speak`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ text })
+    });
+
+    if (!response.ok) {
+      let errorMessage = "Gemini Voice में समस्या हुई।";
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.error || errorMessage;
+      } catch (_) {}
+      throw new Error(errorMessage);
+    }
+
+    const audioBlob = await response.blob();
+
+    if (!audioBlob.size) {
+      throw new Error("Audio खाली मिला।");
+    }
+
+    const audioUrl = URL.createObjectURL(audioBlob);
+     window.__aaruAudioUrl = audioUrl;
+    const player = new Audio(audioUrl);
+
+    window.__aaruAudioPlayer = player;
+
+    player.onended = () => {
+      URL.revokeObjectURL(audioUrl);
+      isSpeaking = false;
+      setStatus("AARU तैयार है।");
+
+      if (autoConversation) {
+        setTimeout(startVoice, 1000);
+      }
+    };
+
+    player.onerror = () => {
+      URL.revokeObjectURL(audioUrl);
+      isSpeaking = false;
+      setStatus("AARU की आवाज़ चलाने में समस्या हुई।");
+    };
+
+    await player.play();
+
     setStatus("AARU बोल रही है...");
-  };
-
-  utterance.onend = () => {
+  } catch (error) {
     isSpeaking = false;
-    setStatus("AARU तैयार है।");
-
-    if (autoConversation) {
-      setTimeout(startVoice, 1000);
-    }
-  };
-
-  utterance.onerror = (event) => {
-    isSpeaking = false;
-    console.error("Speech error:", event);
-    setStatus("आवाज़ चलाने में समस्या हुई।");
-
-    if (autoConversation) {
-      setTimeout(startVoice, 1500);
-    }
-  };
-
-  setTimeout(() => {
-    synth.resume();
-    synth.speak(utterance);
-  }, 300);
+    console.error("Gemini Voice Error:", error);
+    setStatus("Voice समस्या: " + error.message);
+  }
 }
+
+
 
 function stopSpeaking() {
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
+
+  const player = window.__aaruAudioPlayer;
+
+  if (player) {
+    player.pause();
+    player.currentTime = 0;
+    player.src = "";
+    player.load();
+    window.__aaruAudioPlayer = null;
+  }
+
+  if (window.__aaruAudioUrl) {
+    URL.revokeObjectURL(window.__aaruAudioUrl);
+    window.__aaruAudioUrl = null;
+  }
+
   isSpeaking = false;
 }
+
 
 /* CHAT HISTORY */
 
