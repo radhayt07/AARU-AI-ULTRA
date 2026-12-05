@@ -96,6 +96,54 @@ async function transcribeAudio(audio, env) {
   return transcript;
 }
 
+async function generateAaruSpeech(text, env) {
+  if (!env.GEMINI_API_KEY) {
+    throw new Error("Gemini API Key उपलब्ध नहीं है।");
+  }
+
+  const response = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": env.GEMINI_API_KEY
+      },
+      body: JSON.stringify({
+        contents: [{
+          parts: [{ text: String(text).slice(0, 3000) }]
+        }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: {
+                voiceName: "Kore"
+              }
+            }
+          }
+        }
+      })
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result?.error?.message || "Gemini Voice Error");
+  }
+
+  const data = result?.candidates?.[0]?.content?.parts?.find(
+    p => p.inlineData?.data
+  )?.inlineData?.data;
+
+  if (!data) {
+    throw new Error("Gemini Audio नहीं मिला।");
+  }
+
+  return Uint8Array.from(atob(data), c => c.charCodeAt(0));
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
